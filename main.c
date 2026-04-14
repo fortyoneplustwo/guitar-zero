@@ -69,7 +69,8 @@ int main() {
     float delta = GetFrameTime();
 
     // update note position
-    note.pos.y = (int)floorf(note.pos.y + (note.speed.y * delta)) % screenHeight;
+    float newPos = note.pos.y + (note.speed.y * delta);
+    note.pos.y = newPos >= screenHeight + note.radius ? 0 : newPos;
 
     /**
      * Draw
