@@ -1,4 +1,3 @@
-#include <math.h>
 #include <raylib.h>
 #include <stdio.h>
 
@@ -11,7 +10,17 @@ typedef struct Note {
   Vector2 pos;
   float radius;
   Vector2 speed;
+  Color color;
+  bool isHit;
 } Note;
+
+typedef struct Key {
+  Vector2 pos;
+  float radius;
+  Color color;
+  bool isActive;
+  int code;
+} Key;
 
 int main() {
   // screen
@@ -46,20 +55,29 @@ int main() {
   }
 
   // keys
+  float keyRadius = 30;
+  Color keyColorUnpressed = BLACK;
+  Key key = (Key){.pos = {strings[0].startPos.x, screenHeight - keyRadius},
+                  .radius = keyRadius,
+                  .color = keyColorUnpressed,
+                  .code = 'A',
+                  .isActive = false};
 
   // notes
   const float initialSpeedY = 200.0;
-  float radius = 25;
-  Note note = (Note){
-      .pos = {strings[0].startPos.x, strings[0].startPos.y + radius},
-      .speed = {0.0, initialSpeedY},
-      .radius = radius,
-  };
+  float noteRadius = 0.8 * keyRadius;
+  Color noteColor = RED;
+  Note note =
+      (Note){.pos = {strings[0].startPos.x, strings[0].startPos.y - noteRadius},
+             .speed = {0.0, initialSpeedY},
+             .radius = noteRadius,
+             .isHit = false,
+             .color = RED};
 
   /**
    * Draw
    */
-  InitWindow(screenWidth, screenHeight, "guitar hero");
+  InitWindow(screenWidth, screenHeight, "guitar zero");
 
   // main game loop
   while (!WindowShouldClose()) {
@@ -68,9 +86,41 @@ int main() {
      */
     float delta = GetFrameTime();
 
+    // check if key is pressed
+    if (IsKeyPressed(key.code)) {
+      key.isActive = true;
+
+      // NOTE: should also check left and right extremities
+      // in case notes come in from other directions
+      // when things start to go wrong
+      float noteTop = note.pos.y - note.radius;
+      float noteBottom = note.pos.y + note.radius;
+      float keyTop = key.pos.y - key.radius;
+      float keyBottom = key.pos.y + key.radius;
+      bool isNoteInsideKey = keyTop <= noteTop && keyBottom >= noteBottom;
+
+      if (isNoteInsideKey) {
+        note.isHit = true;
+        key.color = note.color;
+
+      } else {
+        key.color = WHITE;
+      }
+    }
+
+    if (IsKeyReleased(key.code) && key.isActive) {
+      key.isActive = false;
+      key.color = keyColorUnpressed;
+    }
+
     // update note position
-    float newPos = note.pos.y + (note.speed.y * delta);
-    note.pos.y = newPos >= screenHeight + note.radius ? 0 : newPos;
+    float newPosY = note.pos.y + (note.speed.y * delta);
+    if (note.isHit) {
+      note.isHit = false;
+      newPosY = 0 - note.radius;
+    }
+      note.pos.y =
+          newPosY >= screenHeight + note.radius ? 0 - note.radius : newPosY;
 
     /**
      * Draw
@@ -86,8 +136,11 @@ int main() {
                  BLACK);
     }
 
-    // Draw one circle
-    DrawCircleV(note.pos, note.radius, RED);
+    // Draw one key
+    DrawCircleV(key.pos, key.radius, key.color);
+
+    // Draw one note
+    DrawCircleV(note.pos, note.radius, note.color);
 
     EndDrawing();
   }
