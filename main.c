@@ -1,5 +1,11 @@
+#include <math.h>
 #include <raylib.h>
+#include <stddef.h>
 #include <stdio.h>
+#include <time.h>
+
+#define COLORS_SZ 2
+#define SCORE_SZ 1024
 
 typedef struct String {
   Vector2 startPos;
@@ -7,11 +13,14 @@ typedef struct String {
 } String;
 
 typedef struct Note {
+  Vector2 initPos;
   Vector2 pos;
   float radius;
-  Vector2 speed;
+  float speed;
   Color color;
   bool isHit;
+  float pathLength;
+  float distanceTravelled;
 } Note;
 
 typedef struct Key {
@@ -22,20 +31,31 @@ typedef struct Key {
   int code;
 } Key;
 
+// Bezier curves
+float bezierLinear(float p0, float p1, float t) {
+  return (1.0 - t) * p0 + t * p1;
+}
+
 int main() {
-  // screen
+  // Screen
   const int screenWidth = 800;
   const int screenHeight = 450;
 
-  // instrument
+  // Seed random num generator
+  SetRandomSeed(time(NULL));
+
+  // Score
+  int score = 0;
+  char scoreBuf[SCORE_SZ];
+
+  // Instrument
+  // NOTE: probably don't need this anymore
   const int nutHeight = 0;
   const int bridgeHeight = screenHeight;
-
   const int stringGap = 100;
-  const int stringCount = 4;
+  const int stringCount = 1;
   const int stringThickness = 5.0;
   String strings[stringCount];
-
   for (int i = 0; i < stringCount; i++) {
     if (i == 0) {
       int firstStringX = (screenWidth - (stringGap * (stringCount - 1)) -
@@ -54,57 +74,63 @@ int main() {
     }
   }
 
-  // keys
+  // Key
   float keyRadius = 30;
-  Color keyColorUnpressed = BLACK;
-  Key key = (Key){.pos = {strings[0].startPos.x, screenHeight - keyRadius},
+  Color keyColorUnpressed = DARKPURPLE;
+  Key key = (Key){.pos = {strings[0].startPos.x, screenHeight - keyRadius - 50},
                   .radius = keyRadius,
                   .color = keyColorUnpressed,
-                  .code = 'A',
+                  .code = ' ',
                   .isActive = false};
 
-  // notes
-  const float initialSpeedY = 200.0;
+  // Note
+  Color colors[COLORS_SZ] = {RED, YELLOW};
   float noteRadius = 0.8 * keyRadius;
-  Color noteColor = RED;
-  Note note =
-      (Note){.pos = {strings[0].startPos.x, strings[0].startPos.y - noteRadius},
-             .speed = {0.0, initialSpeedY},
+  Vector2 initialPos = {
+      (float)GetRandomValue(0, screenWidth),
+      0,
+  };
+  Note initalNote =
+      (Note){.initPos = initialPos,
+             .pos = initialPos,
+             .speed = (float)GetRandomValue(200, 600),
              .radius = noteRadius,
              .isHit = false,
-             .color = RED};
+             .pathLength =
+                 sqrtf(powf(key.pos.x - initialPos.x, 2) + powf(key.pos.y, 2)),
+             .distanceTravelled = 0.0,
+             .color = colors[0]};
 
-  /**
-   * Draw
-   */
-  InitWindow(screenWidth, screenHeight, "guitar zero");
+  InitWindow(screenWidth, screenHeight, "Guitar Zero");
 
-  // main game loop
+  Note *note;
+  int currColor = 0;
+
+  // Main game loop
   while (!WindowShouldClose()) {
     /**
      * Update
      */
     float delta = GetFrameTime();
 
+    // Set current note
+    // For now, there is only ever one note rendered at a time on the screen
+    note = &initalNote;
+
     // check if key is pressed
     if (IsKeyPressed(key.code)) {
       key.isActive = true;
 
-      // NOTE: should also check left and right extremities
-      // in case notes come in from other directions
-      // when things start to go wrong
-      float noteTop = note.pos.y - note.radius;
-      float noteBottom = note.pos.y + note.radius;
-      float keyTop = key.pos.y - key.radius;
-      float keyBottom = key.pos.y + key.radius;
-      bool isNoteInsideKey = keyTop <= noteTop && keyBottom >= noteBottom;
+      float dr = key.radius - note->radius;
+      bool isNoteInsideKey = fabs(key.pos.x - note->pos.x) <= dr &&
+                             fabs(key.pos.y - note->pos.y) <= dr;
 
       if (isNoteInsideKey) {
-        note.isHit = true;
-        key.color = note.color;
-
+        note->isHit = true;
+        key.color = note->color;
+        score++;
       } else {
-        key.color = WHITE;
+        key.color = PURPLE;
       }
     }
 
@@ -113,34 +139,52 @@ int main() {
       key.color = keyColorUnpressed;
     }
 
-    // update note position
-    float newPosY = note.pos.y + (note.speed.y * delta);
-    if (note.isHit) {
-      note.isHit = false;
-      newPosY = 0 - note.radius;
+    note->distanceTravelled += note->speed * delta;
+    float t = note->distanceTravelled / note->pathLength;
+    float newPosX = bezierLinear(note->initPos.x, key.pos.x, t);
+    float newPosY = bezierLinear(note->initPos.y, key.pos.y, t);
+
+    if (note->isHit || newPosY >= screenHeight + note->radius) {
+      Vector2 newInitPos = {
+          (float)GetRandomValue(0, screenWidth),
+          0,
+      };
+      float newSpeed = (float)GetRandomValue(200, 600);
+      float newPathLength =
+          sqrtf(powf(key.pos.x - newInitPos.x, 2) + powf(key.pos.y, 2));
+      Color newColor = colors[++currColor % COLORS_SZ];
+
+      // change note
+      note->speed = newSpeed;
+      note->pathLength = newPathLength;
+      note->isHit = false;
+      note->distanceTravelled = 0.0;
+      note->color = newColor;
+      note->initPos = newInitPos;
+
+      newPosX = newInitPos.x;
+      newPosY = newInitPos.y;
     }
-      note.pos.y =
-          newPosY >= screenHeight + note.radius ? 0 - note.radius : newPosY;
+
+    note->pos.y = newPosY;
+    note->pos.x = newPosX;
 
     /**
      * Draw
      */
     BeginDrawing();
 
-    // set background
     ClearBackground(SKYBLUE);
-
-    // draw strings
-    for (int i = 0; i < stringCount; i++) {
-      DrawLineEx(strings[i].startPos, strings[i].endPos, stringThickness,
-                 BLACK);
-    }
 
     // Draw one key
     DrawCircleV(key.pos, key.radius, key.color);
 
     // Draw one note
-    DrawCircleV(note.pos, note.radius, note.color);
+    DrawCircleV(note->pos, note->radius, note->color);
+
+    // Draw Score
+    sprintf(scoreBuf, "Score: %d", score);
+    DrawText(scoreBuf, 0, 0, 50, WHITE);
 
     EndDrawing();
   }
