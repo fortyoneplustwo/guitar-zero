@@ -2,6 +2,7 @@
 #include <raylib.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <time.h>
 
 #define COLORS_SZ 2
@@ -31,10 +32,32 @@ typedef struct Key {
   int code;
 } Key;
 
+typedef struct Particle {
+  Vector2 position;
+  Vector2 velocity;
+  float radius;
+  Color color;
+  float lifeTime;
+  bool alive;
+} Particle;
+
+typedef struct ParticleBuffer {
+  size_t len;
+  Particle buffer[16];
+} ParticleBuffer;
+
 // Bezier curves
 float bezierLinear(float p0, float p1, float t) {
   return (1.0 - t) * p0 + t * p1;
 }
+
+// particle functions declaration
+static void FillParticleBuffer(ParticleBuffer *buf, Vector2 emitterPos,
+                               float emitterRadius, Color color);
+static void UpdateParticles(ParticleBuffer *buf, int screenWidth,
+                            int screenHeight);
+static void UpdateParticleBuffer(ParticleBuffer *buf);
+static void DrawParticles(ParticleBuffer *buf);
 
 int main() {
   // Screen
@@ -101,6 +124,11 @@ int main() {
              .distanceTravelled = 0.0,
              .color = colors[0]};
 
+  // particles
+  ParticleBuffer particleBuf = {
+      .len = 4,
+  };
+
   InitWindow(screenWidth, screenHeight, "Guitar Zero");
 
   Note *note;
@@ -126,6 +154,14 @@ int main() {
                              fabs(key.pos.y - note->pos.y) <= dr;
 
       if (isNoteInsideKey) {
+        // size of particle buf is prob zero at this point
+        // change size of particle buf to some random number
+        int particlesAmount = GetRandomValue(3, 6);
+        particleBuf.len = particlesAmount + 1;
+
+        // Make particles
+        FillParticleBuffer(&particleBuf, key.pos, key.radius, note->color);
+
         note->isHit = true;
         key.color = note->color;
         score++;
@@ -169,6 +205,10 @@ int main() {
     note->pos.y = newPosY;
     note->pos.x = newPosX;
 
+    // update particles
+    UpdateParticles(&particleBuf, screenWidth, screenHeight);
+    UpdateParticleBuffer(&particleBuf);
+
     /**
      * Draw
      */
@@ -186,9 +226,85 @@ int main() {
     sprintf(scoreBuf, "Score: %d", score);
     DrawText(scoreBuf, 0, 0, 50, WHITE);
 
+    // Draw particles
+    DrawParticles(&particleBuf);
+
     EndDrawing();
   }
 
   CloseWindow();
   return 0;
+}
+
+static void FillParticleBuffer(ParticleBuffer *buf, Vector2 emitterPos,
+                               float emitterRadius, Color color) {
+
+  printf("initializing particles, len: %d\n", buf->len);
+
+  for (size_t i = 0; i < buf->len; i++) {
+    Particle *curr_particle = &buf->buffer[i];
+
+    float angle = (float)GetRandomValue(0, 359);
+    angle = angle * DEG2RAD;
+    float r = 1.5 * emitterRadius;
+    float speed = (float)(rand() % 10) / 5.0f;
+
+    *curr_particle = (Particle){
+        .radius = 0.5,
+        .position =
+            (Vector2){
+                .x = r * cosf(angle),
+                .y = r * sinf(angle),
+            },
+        .alive = true,
+        .color = color,
+        .lifeTime = 0.0f,
+        .velocity =
+            (Vector2){
+                .x = speed * cosf(angle),
+                .y = speed * sinf(angle),
+            },
+    };
+  }
+}
+
+static void UpdateParticles(ParticleBuffer *buf, int screenWidth,
+                            int screenHeight) {
+  float gravity = 0.2f;
+  for (size_t i = 0; i < buf->len; i++) {
+    Particle *p = &buf->buffer[i];
+
+    // Update particle life and positions
+    p->position.x += p->velocity.x;
+    p->velocity.y += gravity;
+    p->position.y += p->velocity.y;
+
+    // Disable when out of screen
+    Vector2 center = (Vector2){p->position.x, p->position.y};
+    float radius = p->radius;
+
+    if ((center.x < -radius) || (center.x > (screenWidth + radius)) ||
+        (center.y < -radius) || (center.y > (screenHeight + radius))) {
+      p->alive = false;
+    }
+  }
+}
+
+static void UpdateParticleBuffer(ParticleBuffer *buf) {
+  for (size_t i = 0; i < buf->len; i++) {
+    if(buf->buffer[i].alive) {
+      return;
+    }
+  }
+  
+  buf->len = 0;
+}
+
+static void DrawParticles(ParticleBuffer *buf) {
+  for (size_t i = 0; i < buf->len; i++) {
+    Particle *p = &buf->buffer[i];
+    if (p->alive) {
+      DrawCircleV(p->position, p->radius, p->color);
+    }
+  }
 }
