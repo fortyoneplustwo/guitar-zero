@@ -157,7 +157,7 @@ int main() {
         // size of particle buf is prob zero at this point
         // change size of particle buf to some random number
         int particlesAmount = GetRandomValue(3, 6);
-        particleBuf.len = particlesAmount + 1;
+        particleBuf.len = particlesAmount;
 
         // Make particles
         FillParticleBuffer(&particleBuf, key.pos, key.radius, note->color);
@@ -239,22 +239,20 @@ int main() {
 static void FillParticleBuffer(ParticleBuffer *buf, Vector2 emitterPos,
                                float emitterRadius, Color color) {
 
-  printf("initializing particles, len: %d\n", buf->len);
-
   for (size_t i = 0; i < buf->len; i++) {
     Particle *curr_particle = &buf->buffer[i];
 
     float angle = (float)GetRandomValue(0, 359);
     angle = angle * DEG2RAD;
     float r = 1.5 * emitterRadius;
-    float speed = (float)(rand() % 10) / 5.0f;
+    float speed = 2.0f;
 
     *curr_particle = (Particle){
-        .radius = 0.5,
+        .radius = 3.0,
         .position =
             (Vector2){
-                .x = r * cosf(angle),
-                .y = r * sinf(angle),
+                .x = emitterPos.x + (r * cosf(angle)),
+                .y = emitterPos.y + (r * sinf(angle)),
             },
         .alive = true,
         .color = color,
@@ -266,15 +264,24 @@ static void FillParticleBuffer(ParticleBuffer *buf, Vector2 emitterPos,
             },
     };
   }
+
+  // for (size_t i = 0; i < buf->len; i++) {
+  //   Particle p = buf->buffer[i];
+  //   printf("particle %d:\nposition: (%f, %f)\nvelocity: (%f, %f)\nradius: "
+  //          "%f\nlifetime: %f\nalive: %d\n",
+  //          i, p.position.x, p.position.y, p.velocity.x, p.velocity.y,
+  //          p.radius, p.lifeTime, p.alive);
+  // }
 }
 
 static void UpdateParticles(ParticleBuffer *buf, int screenWidth,
                             int screenHeight) {
-  float gravity = 0.2f;
+  float gravity = 0.05f;
   for (size_t i = 0; i < buf->len; i++) {
     Particle *p = &buf->buffer[i];
 
     // Update particle life and positions
+    p->lifeTime += 1.0 / 60.0;
     p->position.x += p->velocity.x;
     p->velocity.y += gravity;
     p->position.y += p->velocity.y;
@@ -292,11 +299,11 @@ static void UpdateParticles(ParticleBuffer *buf, int screenWidth,
 
 static void UpdateParticleBuffer(ParticleBuffer *buf) {
   for (size_t i = 0; i < buf->len; i++) {
-    if(buf->buffer[i].alive) {
+    if (buf->buffer[i].alive) {
       return;
     }
   }
-  
+
   buf->len = 0;
 }
 
