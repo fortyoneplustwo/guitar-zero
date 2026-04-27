@@ -15,6 +15,7 @@ typedef struct String {
 
 typedef struct Note {
   Vector2 initPos;
+  Vector2 prevPos;
   Vector2 pos;
   float radius;
   float speed;
@@ -53,7 +54,8 @@ float bezierLinear(float p0, float p1, float t) {
 
 // particle functions declaration
 static void FillParticleBuffer(ParticleBuffer *buf, Vector2 emitterPos,
-                               float emitterRadius, Color color);
+                               float emitterRadius, Color color,
+                               Vector2 prevPos, Vector2 currPos);
 static void UpdateParticles(ParticleBuffer *buf, int screenWidth,
                             int screenHeight);
 static void UpdateParticleBuffer(ParticleBuffer *buf);
@@ -122,6 +124,7 @@ int main() {
              .pathLength =
                  sqrtf(powf(key.pos.x - initialPos.x, 2) + powf(key.pos.y, 2)),
              .distanceTravelled = 0.0,
+             .prevPos = {0.0f, 0.0f},
              .color = colors[0]};
 
   // particles
@@ -154,13 +157,9 @@ int main() {
                              fabs(key.pos.y - note->pos.y) <= dr;
 
       if (isNoteInsideKey) {
-        // size of particle buf is prob zero at this point
-        // change size of particle buf to some random number
-        int particlesAmount = GetRandomValue(3, 6);
-        particleBuf.len = particlesAmount;
-
         // Make particles
-        FillParticleBuffer(&particleBuf, key.pos, key.radius, note->color);
+        FillParticleBuffer(&particleBuf, key.pos, key.radius, note->color,
+                           note->prevPos, note->pos);
 
         note->isHit = true;
         key.color = note->color;
@@ -197,11 +196,13 @@ int main() {
       note->distanceTravelled = 0.0;
       note->color = newColor;
       note->initPos = newInitPos;
+      note->prevPos = (Vector2){0.0f, 0.0f};
 
       newPosX = newInitPos.x;
       newPosY = newInitPos.y;
     }
 
+    note->prevPos = note->pos;
     note->pos.y = newPosY;
     note->pos.x = newPosX;
 
@@ -237,14 +238,20 @@ int main() {
 }
 
 static void FillParticleBuffer(ParticleBuffer *buf, Vector2 emitterPos,
-                               float emitterRadius, Color color) {
+                               float emitterRadius, Color color,
+                               Vector2 prevPos, Vector2 currPos) {
+  float dx = prevPos.x / currPos.x;
+  float dy = prevPos.y / currPos.y;
+  float noteSpeed = sqrtf(powf(dx, 2.0f) + powf(dy, 2.0f));
+
+  buf->len = GetRandomValue(3, 5 * noteSpeed);
 
   for (size_t i = 0; i < buf->len; i++) {
     Particle *curr_particle = &buf->buffer[i];
 
     float angle = (float)GetRandomValue(0, 359);
     angle = angle * DEG2RAD;
-    float r = 1.5 * emitterRadius;
+    float r = 1.5f * emitterRadius;
     float speed = 2.0f;
 
     *curr_particle = (Particle){
@@ -264,14 +271,6 @@ static void FillParticleBuffer(ParticleBuffer *buf, Vector2 emitterPos,
             },
     };
   }
-
-  // for (size_t i = 0; i < buf->len; i++) {
-  //   Particle p = buf->buffer[i];
-  //   printf("particle %d:\nposition: (%f, %f)\nvelocity: (%f, %f)\nradius: "
-  //          "%f\nlifetime: %f\nalive: %d\n",
-  //          i, p.position.x, p.position.y, p.velocity.x, p.velocity.y,
-  //          p.radius, p.lifeTime, p.alive);
-  // }
 }
 
 static void UpdateParticles(ParticleBuffer *buf, int screenWidth,
