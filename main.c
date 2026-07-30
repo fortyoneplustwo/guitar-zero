@@ -16,6 +16,7 @@ typedef struct String {
 typedef struct Note {
   Vector2 initPos;
   Vector2 prevPos;
+  Vector2 controlPoint;
   Vector2 pos;
   float radius;
   float speed;
@@ -23,6 +24,8 @@ typedef struct Note {
   bool isHit;
   float pathLength;
   float distanceTravelled;
+  float lifetime;
+  float timeToTarget;
 } Note;
 
 typedef struct Key {
@@ -49,7 +52,11 @@ typedef struct ParticleBuffer {
 
 // Bezier curves
 float bezierLinear(float p0, float p1, float t) {
-  return (1.0 - t) * p0 + t * p1;
+  return (1.0f - t) * p0 + t * p1;
+}
+float bezierQuad(float p0, float p1, float p2, float t) {
+  return (powf(1.0f - t, 2.0f) * p0) + (2.0f * (1 - t) * t * p1) +
+         (powf(t, 2.0f) * p2);
 }
 
 // particle functions declaration
@@ -60,6 +67,7 @@ static void UpdateParticles(ParticleBuffer *buf, int screenWidth,
                             int screenHeight);
 static void UpdateParticleBuffer(ParticleBuffer *buf);
 static void DrawParticles(ParticleBuffer *buf);
+static Vector2 GetRandomControlPoint(float screenWidth, Vector2 position);
 
 int main() {
   // Screen
@@ -125,6 +133,9 @@ int main() {
                  sqrtf(powf(key.pos.x - initialPos.x, 2) + powf(key.pos.y, 2)),
              .distanceTravelled = 0.0,
              .prevPos = {0.0f, 0.0f},
+             .controlPoint = GetRandomControlPoint(screenWidth, initialPos),
+             .lifetime = 0.0,
+             .timeToTarget = (float)GetRandomValue(1, 2),
              .color = colors[0]};
 
   // particles
@@ -147,6 +158,9 @@ int main() {
     // Set current note
     // For now, there is only ever one note rendered at a time on the screen
     note = &initalNote;
+
+    // update lifetime
+    note->lifetime += delta;
 
     // check if key is pressed
     if (IsKeyPressed(key.code)) {
@@ -174,12 +188,15 @@ int main() {
       key.color = keyColorUnpressed;
     }
 
-    note->distanceTravelled += note->speed * delta;
-    float t = note->distanceTravelled / note->pathLength;
-    float newPosX = bezierLinear(note->initPos.x, key.pos.x, t);
-    float newPosY = bezierLinear(note->initPos.y, key.pos.y, t);
+    float t = note->lifetime / note->timeToTarget;
+    float newPosX =
+        bezierQuad(note->initPos.x, note->controlPoint.x, key.pos.x, t);
+    float newPosY =
+        bezierQuad(note->initPos.y, note->controlPoint.y, key.pos.y, t);
 
-    if (note->isHit || newPosY >= screenHeight + note->radius) {
+    if (note->isHit || newPosY >= screenHeight + note->radius ||
+        newPosY <= 0 - note->radius || newPosX >= screenWidth + note->radius ||
+        newPosX <= 0 - note->radius) {
       Vector2 newInitPos = {
           (float)GetRandomValue(0, screenWidth),
           0,
@@ -188,8 +205,9 @@ int main() {
       float newPathLength =
           sqrtf(powf(key.pos.x - newInitPos.x, 2) + powf(key.pos.y, 2));
       Color newColor = colors[++currColor % COLORS_SZ];
+      Vector2 newControlPoint = GetRandomControlPoint(screenWidth, newInitPos);
 
-      // change note
+      // change note properties
       note->speed = newSpeed;
       note->pathLength = newPathLength;
       note->isHit = false;
@@ -197,6 +215,9 @@ int main() {
       note->color = newColor;
       note->initPos = newInitPos;
       note->prevPos = (Vector2){0.0f, 0.0f};
+      note->controlPoint = newControlPoint;
+      note->lifetime = 0.0f;
+      note->timeToTarget = (float)GetRandomValue(1, 2);
 
       newPosX = newInitPos.x;
       newPosY = newInitPos.y;
@@ -313,4 +334,38 @@ static void DrawParticles(ParticleBuffer *buf) {
       DrawCircleV(p->position, p->radius, p->color);
     }
   }
+}
+
+static Vector2 GetRandomControlPoint(float screenWidth, Vector2 pos) {
+  // find quadrant range of angle
+  float dir;
+  float midpoint = screenWidth / 2.0f;
+  if (pos.x > midpoint) {
+    dir = 1.0f;
+  } else if (pos.x < midpoint) {
+    dir = -1.0f;
+  } else {
+    dir = 0.0f;
+  }
+  // pick random angle from 0 to pi
+  float angle;
+  if (dir > 0.0f) {
+    // angle = GetRandomValue(180 - 20, 90 + 20);
+    angle = 180;
+  } else if (dir < 0.0f) {
+    // angle = GetRandomValue(20, 90 - 20);
+    angle = 0;
+  } else {
+    angle = 90;
+  }
+  angle *= DEG2RAD;
+
+  // pick a radius length
+  float distFromMidpoint = fabsf(midpoint - pos.x);
+  float r = distFromMidpoint / 2.0f;
+
+  // calculate control point
+  Vector2 cp = {pos.x + r * cosf(angle), pos.y + r * sin(angle)};
+  printf("dir: %d, control point: (%f, %f)\n", dir, cp.x, cp.y);
+  return cp;
 }
